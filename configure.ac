@@ -1022,6 +1022,64 @@ else
     AC_MSG_RESULT(disabled)
 fi
 
+dnl ################################################
+dnl # OAuth2 Plugin
+dnl ################################################
+AC_MSG_CHECKING(for OAuth2 support)
+AC_ARG_WITH(oauth2, [  --with-oauth2           enable OAuth2 SASL mechanisms [[no]]],
+  with_oauth2=$withval,
+  with_oauth2=no)
+
+OAUTH2_LIBS=""
+if test "$with_oauth2" != no; then
+    AC_MSG_RESULT(checking for required OAuth2 dependencies...)
+    
+    # Check for liboauth2
+    AC_CHECK_HEADER([oauth2/oauth2.h], [oauth2_header=yes], [oauth2_header=no])
+    AC_CHECK_LIB([oauth2], [oauth2_init], [oauth2_lib=yes], [oauth2_lib=no])
+    
+    # Check for jansson (JSON library)
+    AC_CHECK_HEADER([jansson.h], [jansson_header=yes], [jansson_header=no])
+    AC_CHECK_LIB([jansson], [json_loads], [jansson_lib=yes], [jansson_lib=no])
+    
+    # Check for CJOSE (JOSE library)
+    AC_CHECK_HEADER([cjose/cjose.h], [cjose_header=yes], [cjose_header=no])
+    AC_CHECK_LIB([cjose], [cjose_jwk_create_RSA_spec], [cjose_lib=yes], [cjose_lib=no])
+    
+    # Check for libcurl
+    AC_CHECK_HEADER([curl/curl.h], [curl_header=yes], [curl_header=no])
+    AC_CHECK_LIB([curl], [curl_easy_init], [curl_lib=yes], [curl_lib=no])
+    
+    # Verify all dependencies are available
+    if test "$oauth2_header" = yes -a "$oauth2_lib" = yes -a \
+            "$jansson_header" = yes -a "$jansson_lib" = yes -a \
+            "$cjose_header" = yes -a "$cjose_lib" = yes -a \
+            "$curl_header" = yes -a "$curl_lib" = yes; then
+        AC_MSG_RESULT(enabled)
+        OAUTH2_LIBS="-loauth2 -ljansson -lcjose -lcurl"
+        SASL_MECHS="$SASL_MECHS liboauth2.la"
+        AC_DEFINE(HAVE_OAUTH2, 1, [Define if OAuth2 support is available])
+        if test "$enable_static" = yes; then
+            SASL_STATIC_SRCS="$SASL_STATIC_SRCS \$(top_srcdir)/plugins/oauth2.c \$(top_srcdir)/plugins/oauth2_config.c"
+            SASL_STATIC_OBJS="$SASL_STATIC_OBJS oauth2.o oauth2_config.o"
+            AC_DEFINE(STATIC_OAUTH2, [], [Link OAuth2 plugin statically])
+        fi
+    else
+        AC_MSG_RESULT([disabled - missing dependencies])
+        if test "$with_oauth2" = yes; then
+            AC_MSG_ERROR([
+OAuth2 support was requested but required dependencies are missing.
+Required libraries: liboauth2, libjansson, libcjose, libcurl
+Please install the development packages for these libraries or use --without-oauth2])
+        fi
+        AC_MSG_WARN([OAuth2 support disabled due to missing dependencies])
+        with_oauth2=no
+    fi
+else
+    AC_MSG_RESULT(disabled)
+fi
+AC_SUBST(OAUTH2_LIBS)
+
 AC_SUBST(SASL_MECHS)
 AC_SUBST(SASL_STATIC_SRCS)
 AC_SUBST(SASL_STATIC_OBJS)
